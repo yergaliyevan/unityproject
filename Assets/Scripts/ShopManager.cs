@@ -6,19 +6,22 @@ using UnityEngine.UI;
 
 // Flower types. Add new ones at the end of the list,
 // and add their icons to "Flower Icons" in the same order.
-public enum FlowerType { Rose, Tulip, Daisy }
+public enum FlowerType { Rose, Tulip, Daisy, Sunflower, Lily, Peony }
 
-// Shop day: customers come with orders, the player builds bouquets.
-// When the day ends, a summary is shown and progress is saved.
+// Shop day: several customers queue at the counter with orders (icons or riddles).
+// The player builds a bouquet and clicks the customer who should get it.
 public class ShopManager : MonoBehaviour
 {
-    [Header("Customer")]
-    [SerializeField] private Image customerImage;
-    [SerializeField] private Sprite[] customerSprites;
+    [Header("Location")]
+    [SerializeField] private Image backgroundImage;
+    [SerializeField] private LocationData[] locations;     // 0 Green Bazaar, 1 Arbat, 2 Dostyk
 
-    [Header("Order bubble")]
-    [SerializeField] private Transform orderIconsParent;
-    [SerializeField] private Image patienceFill;
+    [Header("Customers")]
+    [SerializeField] private CustomerSlot[] slots;         // places at the counter, left to right
+    [SerializeField] private CustomerProfile[] customers;
+    [SerializeField] private float customerInterval = 8f;      // seconds between new customers on day 1
+    [SerializeField] private float customerIntervalDropPerDay = 0.3f;
+    [SerializeField] private float minCustomerInterval = 5f;
 
     [Header("Bouquet on the counter")]
     [SerializeField] private Transform bouquetIconsParent;
@@ -26,12 +29,18 @@ public class ShopManager : MonoBehaviour
 
     [Header("Flowers")]
     [SerializeField] private Sprite[] flowerIcons;         // same order as FlowerType
-    [SerializeField] private float orderIconSize = 75f;
+    [SerializeField] private GameObject[] flowerButtons;   // same order as FlowerType; locked ones are hidden
     [SerializeField] private float bouquetIconSize = 110f;
+
+    [Header("Wrapping (from Arbat on)")]
+    [SerializeField] private GameObject wrapPanel;         // the three paper buttons
+    [SerializeField] private Sprite[] wrapIcons;           // Kraft, Pink, White
+    [SerializeField] private float wrapChance = 0.5f;
+    [SerializeField] private int wrapBonus = 5;
 
     [Header("HUD")]
     [SerializeField] private TMP_Text coinsText;
-    [SerializeField] private TMP_Text timerText;           // time left in the day
+    [SerializeField] private TMP_Text timerText;
     [SerializeField] private TMP_Text dayText;
     [SerializeField] private TMP_Text ratingText;
 
@@ -42,24 +51,36 @@ public class ShopManager : MonoBehaviour
 
     [Header("Balance")]
     [SerializeField] private float dayLengthSeconds = 90f;
-    [SerializeField] private float patienceSeconds = 12f;     // patience on day 1
-    [SerializeField] private float patienceDropPerDay = 0.5f; // customers get less patient every day
-    [SerializeField] private float minPatienceSeconds = 7f;
+    [SerializeField] private float patienceBase = 10f;        // seconds every customer waits...
+    [SerializeField] private float patiencePerFlower = 3.5f;  // ...plus time for each flower in the order
+    [SerializeField] private float patienceDropPerDay = 0.03f; // customers get 3% less patient every day
+    [SerializeField] private float maxPatienceDrop = 0.25f;   // but never more than 25% less
     [SerializeField] private int minFlowers = 2;
     [SerializeField] private int maxFlowers = 4;              // grows by 1 every 3 days
-    [SerializeField] private int baseReward = 10;
+    [SerializeField] private int baseReward = 8;
+    [SerializeField] private int rewardPerFlower = 3;
+    [SerializeField] private int maxTip = 10;
+    [SerializeField] private float riddleChance = 0.35f;      // from day 2 on
+    [SerializeField] private float riddlePatienceBonus = 1.4f;
+    [SerializeField] private float riddleRewardBonus = 1.3f;
     [SerializeField] private float ratingForCorrect = 0.2f;
     [SerializeField] private float ratingForMiss = 0.4f;
 
     [Header("Scenes")]
     [SerializeField] private string mainMenuScene = "MainMenu";
 
-    private readonly List<FlowerType> order = new();
+    [Header("Testing")]
+    [Tooltip("M = +500 coins. Always works in the editor; tick this to make it work in a build too (e.g. for a demo).")]
+    [SerializeField] private bool allowCheatsInBuild = false;
+
+    // slot used first: the middle one, then left, then right
+    private static readonly int[] SlotOrder = { 1, 0, 2 };
+
     private readonly List<FlowerType> bouquet = new();
-    private float timeLeft;
+    private WrapType bouquetWrap = WrapType.None;
     private float dayTimeLeft;
+    private float spawnTimer;
     private bool isOpen;
-    private int lastCustomerIndex = -1;
 
     // stats of the current day
     private int dayServed;
@@ -68,26 +89,50 @@ public class ShopManager : MonoBehaviour
 
     private SaveData Data => SaveSystem.Data;
 
-    private float CurrentPatience => Mathf.Max(minPatienceSeconds, patienceSeconds - (Data.day - 1) * patienceDropPerDay);
+    public int LocationCount => locations != null ? locations.Length : 0;
+
+    public LocationData GetLocation(int index) => locations[index];
+
+    private LocationData CurrentLocation =>
+        LocationCount > 0 ? locations[Mathf.Clamp(Data.location, 0, LocationCount - 1)] : null;
+
+    // bigger orders give more time; later days a bit less; the "Comfy bench" upgrade adds seconds
+    private float PatienceFor(int flowerCount)
+    {
+        float dayFactor = 1f - Mathf.Min(maxPatienceDrop, (Data.day - 1) * patienceDropPerDay);
+        return (patienceBase + patiencePerFlower * flowerCount) * dayFactor
+               + Data.patienceLevel * Upgrades.PatiencePerLevel;
+    }
+
+    private float CurrentSpawnInterval =>
+        Mathf.Max(minCustomerInterval, customerInterval - (Data.day - 1) * customerIntervalDropPerDay);
+
     private int CurrentMaxFlowers => Mathf.Min(maxFlowers + (Data.day - 1) / 3, maxBouquetSize);
+
+    // day 1: one customer at a time, days 2-3: two, then three
+    private bool WrappingAvailable => Data.location >= 1;
+
+    private Sprite WrapIcon(WrapType wrap) =>
+        wrap != WrapType.None && wrapIcons != null && wrapIcons.Length >= (int)wrap ? wrapIcons[(int)wrap - 1] : null;
+
+    private int ActiveSlotCount => Mathf.Min(slots.Length, Data.day <= 1 ? 1 : Data.day <= 3 ? 2 : 3);
 
     private void Start()
     {
         Time.timeScale = 1f;
+        ApplySave();
         if (summaryPanel != null) summaryPanel.SetActive(false);
         StartDay();
     }
 
     private void Update()
     {
-#if UNITY_EDITOR
-        if (CheatPressed())
+        if ((Application.isEditor || allowCheatsInBuild) && CheatPressed())
         {
-            Data.coins += 500;                  // editor only: quick money for testing and the defense
+            Data.coins += 500;                  // quick money for testing and the defense
             SaveSystem.Save();
-            Debug.Log("Cheat: +500 coins");
+            Debug.Log("Cheat (M): +500 coins");
         }
-#endif
         UpdateHud();
         if (!isOpen) return;
 
@@ -98,10 +143,40 @@ public class ShopManager : MonoBehaviour
             return;
         }
 
-        timeLeft -= Time.deltaTime;
-        if (timeLeft <= 0f)
+        // new customers come regularly; nobody at the counter -> next one comes quickly
+        spawnTimer -= Time.deltaTime;
+        if (WaitingCount() == 0) spawnTimer = Mathf.Min(spawnTimer, 1f);
+        if (spawnTimer <= 0f)
         {
-            CustomerLeft("too late");
+            TrySpawnCustomer();
+            spawnTimer = CurrentSpawnInterval;
+        }
+
+        foreach (CustomerSlot slot in slots)
+        {
+            if (slot.Tick(Time.deltaTime))
+            {
+                CustomerLeft(slot, "Too slow...");
+            }
+        }
+    }
+
+    // Shows the current location and the bought flowers (called on start and after buying)
+    public void ApplySave()
+    {
+        if (backgroundImage != null && CurrentLocation != null && CurrentLocation.background != null)
+        {
+            backgroundImage.sprite = CurrentLocation.background;
+        }
+
+        if (wrapPanel != null) wrapPanel.SetActive(WrappingAvailable);
+
+        if (flowerButtons != null)
+        {
+            for (int i = 0; i < flowerButtons.Length; i++)
+            {
+                if (flowerButtons[i] != null) flowerButtons[i].SetActive(Upgrades.IsUnlocked((FlowerType)i));
+            }
         }
     }
 
@@ -113,18 +188,19 @@ public class ShopManager : MonoBehaviour
         dayMissed = 0;
         dayEarned = 0;
         dayTimeLeft = dayLengthSeconds;
+        spawnTimer = 0.5f;
         isOpen = true;
-        NewCustomer();
+        foreach (CustomerSlot slot in slots) slot.Clear();
+        ClearBouquet();
     }
 
     private void EndDay()
     {
         isOpen = false;
-        order.Clear();
-        bouquet.Clear();
-        ShowIcons(order, orderIconsParent, orderIconSize);
-        ShowIcons(bouquet, bouquetIconsParent, bouquetIconSize);
+        foreach (CustomerSlot slot in slots) slot.Clear();
+        ClearBouquet();
         SaveSystem.Save();
+        PlaySound(a => a.PlaySuccess());
 
         if (summaryPanel != null)
         {
@@ -157,52 +233,167 @@ public class ShopManager : MonoBehaviour
 
     // ---------- player actions ----------
 
-    // Flower button: OnClick -> ShopManager.AddFlower, value 0 = Rose, 1 = Tulip, 2 = Daisy
+    // Flower button: OnClick -> ShopManager.AddFlower, value = flower number (0 = Rose ...)
     public void AddFlower(int type)
     {
         if (!isOpen || bouquet.Count >= maxBouquetSize) return;
         bouquet.Add((FlowerType)type);
-        ShowIcons(bouquet, bouquetIconsParent, bouquetIconSize);
+        ShowBouquet();
+    }
+
+    // Paper button: OnClick -> ShopManager.SelectWrap, value 1 = Kraft, 2 = Pink, 3 = White.
+    // Clicking the same paper again removes it.
+    public void SelectWrap(int wrap)
+    {
+        if (!isOpen || !WrappingAvailable) return;
+        bouquetWrap = bouquetWrap == (WrapType)wrap ? WrapType.None : (WrapType)wrap;
+        ShowBouquet();
     }
 
     // "Clear" button
     public void ClearBouquet()
     {
         bouquet.Clear();
-        ShowIcons(bouquet, bouquetIconsParent, bouquetIconSize);
+        bouquetWrap = WrapType.None;
+        ShowBouquet();
     }
 
-    // "Serve" button
-    public void Serve()
+    private void ShowBouquet()
     {
-        if (!isOpen) return;
+        UiIcons.Show(bouquetIconsParent, bouquet, flowerIcons, bouquetIconSize, WrapIcon(bouquetWrap));
+    }
 
-        if (BouquetMatchesOrder())
+    // Click on a customer (or their bubble): give them the bouquet
+    public void ServeCustomer(int slotIndex)
+    {
+        if (!isOpen || bouquet.Count == 0) return;
+        CustomerSlot slot = slots[slotIndex];
+        if (!slot.IsWaiting) return;
+
+        if (slot.Order.Matches(bouquet, bouquetWrap))
         {
-            int tip = Mathf.CeilToInt(timeLeft); // faster = bigger tip
-            int reward = baseReward + tip;
+            int flowerCount = slot.Order.IsRiddle ? slot.Order.count : slot.Order.flowers.Count;
+            int tip = Mathf.CeilToInt(slot.Patience01 * maxTip); // faster = bigger tip
+            float multiplier = (CurrentLocation != null ? CurrentLocation.priceMultiplier : 1f)
+                               * (1f + Data.tipsLevel * Upgrades.TipsPerLevel)
+                               * slot.Profile.rewardMultiplier
+                               * (slot.Order.IsRiddle ? riddleRewardBonus : 1f);
+            int wrapExtra = slot.Order.wrap != WrapType.None ? wrapBonus : 0;
+            int reward = Mathf.RoundToInt((baseReward + rewardPerFlower * flowerCount + tip + wrapExtra) * multiplier);
+
             Data.coins += reward;
             dayEarned += reward;
             dayServed++;
             ChangeRating(ratingForCorrect);
             SaveSystem.Save();
-            Debug.Log($"Correct! +{reward} coins");
-            NewCustomer();
+            PlaySound(a => a.PlaySuccess());
+            PlaySound(a => a.PlayCoin());
+            slot.Leave($"Thank you!\n<b>+{reward}</b>");
         }
         else
         {
-            CustomerLeft("wrong bouquet");
+            CustomerLeft(slot, "That's not\nwhat I asked!");
         }
+        ClearBouquet();
     }
 
     // ---------- customers ----------
 
-    private void CustomerLeft(string reason)
+    private void TrySpawnCustomer()
+    {
+        for (int i = 0; i < ActiveSlotCount; i++)
+        {
+            CustomerSlot slot = slots[SlotOrder[i] < slots.Length ? SlotOrder[i] : i];
+            if (!slot.IsEmpty) continue;
+
+            CustomerProfile profile = PickCustomer();
+            if (profile == null) return;
+            Order order = CreateOrder(profile);
+            int flowerCount = order.IsRiddle ? order.count : order.flowers.Count;
+            float patience = PatienceFor(flowerCount) * profile.patienceMultiplier * (order.IsRiddle ? riddlePatienceBonus : 1f);
+            slot.Arrive(profile, order, patience, flowerIcons, WrapIcon(order.wrap));
+            return;
+        }
+    }
+
+    // A random customer who can visit this location and is not already at the counter
+    private CustomerProfile PickCustomer()
+    {
+        var candidates = new List<CustomerProfile>();
+        foreach (CustomerProfile profile in customers)
+        {
+            if (profile.minLocation > Data.location) continue;
+            bool alreadyHere = false;
+            foreach (CustomerSlot slot in slots)
+            {
+                if (!slot.IsEmpty && slot.Profile == profile) alreadyHere = true;
+            }
+            if (!alreadyHere) candidates.Add(profile);
+        }
+        return candidates.Count > 0 ? candidates[Random.Range(0, candidates.Count)] : null;
+    }
+
+    private Order CreateOrder(CustomerProfile profile)
+    {
+        var available = new List<FlowerType>();
+        foreach (FlowerType flower in System.Enum.GetValues(typeof(FlowerType)))
+        {
+            if (Upgrades.IsUnlocked(flower)) available.Add(flower);
+        }
+
+        int max = Mathf.Min(CurrentMaxFlowers + profile.extraFlowers, maxBouquetSize);
+        int count = Random.Range(Mathf.Min(minFlowers + profile.extraFlowers, max), max + 1);
+        var order = new Order();
+        if (WrappingAvailable && Random.value < wrapChance)
+        {
+            order.wrap = (WrapType)Random.Range(1, 4); // Kraft, Pink or White
+        }
+
+        // from day 2 some customers describe what they want instead of showing it
+        Riddle riddle = Data.day >= 2 && Random.value < riddleChance ? PickRiddle() : null;
+        if (riddle != null)
+        {
+            order.riddle = riddle;
+            order.count = Mathf.Min(count, 4);
+            return order;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            order.flowers.Add(available[Random.Range(0, available.Count)]);
+        }
+        order.flowers.Sort(); // same flowers stand next to each other in the bubble
+        return order;
+    }
+
+    // Only riddles the player can solve with the flowers they have
+    private static Riddle PickRiddle()
+    {
+        var possible = new List<Riddle>();
+        foreach (Riddle riddle in Riddle.All)
+        {
+            bool solvable = true;
+            foreach (FlowerType flower in riddle.allowed)
+            {
+                if (!Upgrades.IsUnlocked(flower)) solvable = false;
+            }
+            if (solvable) possible.Add(riddle);
+        }
+        return possible.Count > 0 ? possible[Random.Range(0, possible.Count)] : null;
+    }
+
+    private void CustomerLeft(CustomerSlot slot, string reaction)
     {
         dayMissed++;
         ChangeRating(-ratingForMiss);
-        Debug.Log("Customer left: " + reason);
-        NewCustomer();
+        PlaySound(a => a.PlayError());
+        slot.Leave(reaction);
+    }
+
+    // Sounds work even if the scene was started without the AudioManager
+    private static void PlaySound(System.Action<AudioManager> play)
+    {
+        if (AudioManager.Instance != null) play(AudioManager.Instance);
     }
 
     private void ChangeRating(float delta)
@@ -210,85 +401,17 @@ public class ShopManager : MonoBehaviour
         Data.rating = Mathf.Clamp(Data.rating + delta, 0f, 5f);
     }
 
-    private void NewCustomer()
+    private int WaitingCount()
     {
-        order.Clear();
-        bouquet.Clear();
-
-        int typeCount = System.Enum.GetValues(typeof(FlowerType)).Length;
-        int count = Random.Range(minFlowers, CurrentMaxFlowers + 1);
-        for (int i = 0; i < count; i++)
+        int count = 0;
+        foreach (CustomerSlot slot in slots)
         {
-            order.Add((FlowerType)Random.Range(0, typeCount));
+            if (!slot.IsEmpty) count++;
         }
-        order.Sort(); // same flowers stand next to each other in the bubble
-
-        ShowRandomCustomer();
-        ShowIcons(order, orderIconsParent, orderIconSize);
-        ShowIcons(bouquet, bouquetIconsParent, bouquetIconSize);
-        timeLeft = CurrentPatience;
-    }
-
-    private void ShowRandomCustomer()
-    {
-        if (customerImage == null || customerSprites == null || customerSprites.Length == 0) return;
-
-        int index = Random.Range(0, customerSprites.Length);
-        if (customerSprites.Length > 1 && index == lastCustomerIndex)
-        {
-            index = (index + 1) % customerSprites.Length; // don't show the same person twice in a row
-        }
-        lastCustomerIndex = index;
-        customerImage.sprite = customerSprites[index];
-    }
-
-    // Order and bouquet match if they have the same flowers in the same amounts
-    private bool BouquetMatchesOrder()
-    {
-        if (order.Count != bouquet.Count) return false;
-        var sortedBouquet = new List<FlowerType>(bouquet);
-        sortedBouquet.Sort();
-        for (int i = 0; i < order.Count; i++)
-        {
-            if (order[i] != sortedBouquet[i]) return false;
-        }
-        return true;
+        return count;
     }
 
     // ---------- UI ----------
-
-    // Removes old icons from the parent and creates one icon per flower
-    private void ShowIcons(List<FlowerType> flowers, Transform parent, float size)
-    {
-        if (parent == null) return;
-
-        for (int i = parent.childCount - 1; i >= 0; i--)
-        {
-            Destroy(parent.GetChild(i).gameObject);
-        }
-
-        // shrink icons if they don't fit into the parent
-        if (flowers.Count > 0)
-        {
-            var parentRect = (RectTransform)parent;
-            var row = parent.GetComponent<HorizontalLayoutGroup>();
-            float spacing = row != null ? row.spacing : 0f;
-            float fitWidth = (parentRect.rect.width - spacing * (flowers.Count - 1)) / flowers.Count;
-            size = Mathf.Min(size, fitWidth, parentRect.rect.height);
-        }
-
-        foreach (FlowerType flower in flowers)
-        {
-            var icon = new GameObject(flower.ToString(), typeof(RectTransform), typeof(Image));
-            icon.transform.SetParent(parent, false);
-            ((RectTransform)icon.transform).sizeDelta = new Vector2(size, size);
-
-            var image = icon.GetComponent<Image>();
-            image.sprite = flowerIcons[(int)flower];
-            image.preserveAspect = true;
-            image.raycastTarget = false; // icons should not block clicks
-        }
-    }
 
     private void UpdateHud()
     {
@@ -300,24 +423,15 @@ public class ShopManager : MonoBehaviour
             int seconds = Mathf.Max(0, Mathf.CeilToInt(dayTimeLeft));
             timerText.text = $"{seconds / 60}:{seconds % 60:00}";
         }
-
-        if (patienceFill != null)
-        {
-            float t = isOpen ? Mathf.Clamp01(timeLeft / CurrentPatience) : 0f;
-            patienceFill.fillAmount = t;
-            patienceFill.color = Color.Lerp(new Color(0.9f, 0.4f, 0.4f), new Color(0.55f, 0.8f, 0.6f), t); // red -> green
-        }
     }
 
-#if UNITY_EDITOR
     private static bool CheatPressed()
     {
 #if ENABLE_INPUT_SYSTEM
         var keyboard = UnityEngine.InputSystem.Keyboard.current;
-        return keyboard != null && keyboard.f9Key.wasPressedThisFrame;
+        return keyboard != null && keyboard.mKey.wasPressedThisFrame;   // M = money
 #else
-        return Input.GetKeyDown(KeyCode.F9);
+        return Input.GetKeyDown(KeyCode.M);
 #endif
     }
-#endif
 }

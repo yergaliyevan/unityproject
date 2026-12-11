@@ -9,8 +9,11 @@ public class SaveData
     public int day = 1;
     public int coins = 0;
     public float rating = 3f;          // shop rating from 0 to 5 stars
-    public int location = 0;           // 0 = Green Bazaar, 1 = Arbat, 2 = Dostyk
-    public List<string> upgrades = new();
+    public int location = 0;           // where the shop is now: 0 = Green Bazaar, 1 = Arbat, 2 = Dostyk
+    public int unlockedLocation = 0;   // best location bought so far (all up to it can be visited)
+    public int patienceLevel = 0;      // "Comfy bench" upgrade
+    public int tipsLevel = 0;          // "Pretty showcase" upgrade
+    public List<string> unlockedFlowers = new(); // names of bought flowers, e.g. "Sunflower"
 }
 
 // Saves the game to a JSON file: <persistentDataPath>/save.json
@@ -51,6 +54,7 @@ public static class SaveSystem
             data = new SaveData();
             data.coins = PlayerPrefs.GetInt("coins", 0); // coins earned in the first prototype
         }
+        data.unlockedLocation = Mathf.Max(data.unlockedLocation, data.location); // older saves
     }
 
     public static void Save()
