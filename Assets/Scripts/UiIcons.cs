@@ -2,44 +2,43 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Shows a row of flower icons inside a parent with a Horizontal Layout Group
+// shows a row of flower icons (parent has a Horizontal Layout Group)
 public static class UiIcons
 {
-    // extra: optional picture shown after the flowers (e.g. wrapping paper)
-    public static void Show(Transform parent, List<FlowerType> flowers, Sprite[] icons, float size, Sprite extra = null)
+    public static void Show(Transform parent, Image iconPrefab, List<FlowerType> flowers, Sprite[] icons, float size, Sprite extra = null)
     {
-        if (parent == null) return;
+        Clear(parent);
 
-        for (int i = parent.childCount - 1; i >= 0; i--)
-        {
-            Object.Destroy(parent.GetChild(i).gameObject);
-        }
-        int total = flowers.Count + (extra != null ? 1 : 0);
+        int total = flowers.Count;
+        if (extra != null) total++;
         if (total == 0) return;
 
-        // shrink icons if they don't fit into the parent
-        var parentRect = (RectTransform)parent;
-        var row = parent.GetComponent<HorizontalLayoutGroup>();
-        float spacing = row != null ? row.spacing : 0f;
+        // make icons smaller if they don't fit
+        RectTransform parentRect = parent.GetComponent<RectTransform>();
+        float spacing = parent.GetComponent<HorizontalLayoutGroup>().spacing;
         float fitWidth = (parentRect.rect.width - spacing * (total - 1)) / total;
         size = Mathf.Min(size, fitWidth, parentRect.rect.height);
 
         foreach (FlowerType flower in flowers)
         {
-            CreateIcon(parent, flower.ToString(), icons[(int)flower], size);
+            CreateIcon(parent, iconPrefab, icons[(int)flower], size);
         }
-        if (extra != null) CreateIcon(parent, "Extra", extra, size);
+        if (extra != null) CreateIcon(parent, iconPrefab, extra, size);
     }
 
-    private static void CreateIcon(Transform parent, string name, Sprite sprite, float size)
+    // removes all old icons
+    public static void Clear(Transform parent)
     {
-        var icon = new GameObject(name, typeof(RectTransform), typeof(Image));
-        icon.transform.SetParent(parent, false);
-        ((RectTransform)icon.transform).sizeDelta = new Vector2(size, size);
+        for (int i = parent.childCount - 1; i >= 0; i--)
+        {
+            Object.Destroy(parent.GetChild(i).gameObject);
+        }
+    }
 
-        var image = icon.GetComponent<Image>();
-        image.sprite = sprite;
-        image.preserveAspect = true;
-        image.raycastTarget = false; // icons should not block clicks
+    private static void CreateIcon(Transform parent, Image iconPrefab, Sprite sprite, float size)
+    {
+        Image icon = Object.Instantiate(iconPrefab, parent);
+        icon.sprite = sprite;
+        icon.rectTransform.sizeDelta = new Vector2(size, size);
     }
 }

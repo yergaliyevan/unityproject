@@ -3847,8 +3847,11 @@ MonoBehaviour:
   bubbleText: {fileID: 1624349663}
   patienceBar: {fileID: 1921317477}
   patienceFill: {fileID: 1888178689}
+  iconPrefab: {fileID: 5220988979433444112, guid: 61932ddbe69d84dc89e00993deff9e7f, type: 3}
   iconSize: 60
   reactionSeconds: 2
+  lowPatienceColor: {r: 0.9, g: 0.4, b: 0.4, a: 1}
+  fullPatienceColor: {r: 0.55, g: 0.8, b: 0.6, a: 1}
 --- !u!1 &385695842
 GameObject:
   m_ObjectHideFlags: 0
@@ -7160,6 +7163,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PauseMenu
   pausePanel: {fileID: 1288475487}
   mainMenuScene: MainMenu
+  pauseAction: {fileID: 5862815239850989473, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!4 &970620570
 Transform:
   m_ObjectHideFlags: 0
@@ -9376,57 +9380,6 @@ RectTransform:
   m_AnchoredPosition: {x: 130, y: -70}
   m_SizeDelta: {x: 140, y: 80}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!1 &1260002955
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1260002957}
-  - component: {fileID: 1260002956}
-  m_Layer: 0
-  m_Name: AudioManager
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1260002956
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1260002955}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8367fba4ed9664fc9949fcd91d8b6ebb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::AudioManager
-  music: {fileID: 8300000, guid: 1bfc351d933104b57851f0fe6e15e4ac, type: 3}
-  click: {fileID: 8300000, guid: 853f42a5d46884e9a8e29d5c64a9d885, type: 3}
-  coin: {fileID: 8300000, guid: 19017a252f70843c1bbd9ecf20a08576, type: 3}
-  success: {fileID: 8300000, guid: 9e60d8f3a12df4272aff8312cec7ac75, type: 3}
-  error: {fileID: 8300000, guid: 460a93793983d461c8419856b39a5fd9, type: 3}
-  startMusicVolume: 0.12
-  defaultSoundVolume: 1
---- !u!4 &1260002957
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1260002955}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1274850400
 GameObject:
   m_ObjectHideFlags: 0
@@ -10036,8 +9989,11 @@ MonoBehaviour:
   bubbleText: {fileID: 129727961}
   patienceBar: {fileID: 1221820732}
   patienceFill: {fileID: 637896817}
+  iconPrefab: {fileID: 5220988979433444112, guid: 61932ddbe69d84dc89e00993deff9e7f, type: 3}
   iconSize: 60
   reactionSeconds: 2
+  lowPatienceColor: {r: 0.9, g: 0.4, b: 0.4, a: 1}
+  fullPatienceColor: {r: 0.55, g: 0.8, b: 0.6, a: 1}
 --- !u!1 &1400249524
 GameObject:
   m_ObjectHideFlags: 0
@@ -13257,8 +13213,11 @@ MonoBehaviour:
   bubbleText: {fileID: 67334010}
   patienceBar: {fileID: 1003485426}
   patienceFill: {fileID: 459709541}
+  iconPrefab: {fileID: 5220988979433444112, guid: 61932ddbe69d84dc89e00993deff9e7f, type: 3}
   iconSize: 60
   reactionSeconds: 2
+  lowPatienceColor: {r: 0.9, g: 0.4, b: 0.4, a: 1}
+  fullPatienceColor: {r: 0.55, g: 0.8, b: 0.6, a: 1}
 --- !u!1 &1886021654
 GameObject:
   m_ObjectHideFlags: 0
@@ -14490,6 +14449,16 @@ MonoBehaviour:
   - {fileID: 1960443900}
   - {fileID: 300272895}
   bouquetIconSize: 110
+  iconPrefab: {fileID: 5220988979433444112, guid: 61932ddbe69d84dc89e00993deff9e7f, type: 3}
+  riddles:
+  - {fileID: 11400000, guid: c82238f430f4d4750ba9a6265503747b, type: 2}
+  - {fileID: 11400000, guid: cfb0662b5d6fc418ba315b9877128cc6, type: 2}
+  - {fileID: 11400000, guid: d6f8f06133cb04522b36e9cbfa6e6057, type: 2}
+  - {fileID: 11400000, guid: d7065d6bce2524f2681511bd543cba22, type: 2}
+  - {fileID: 11400000, guid: 832eab435c09547b680f7e3ede9f6677, type: 2}
+  - {fileID: 11400000, guid: 9f03b30822e484f549efe4aa4ffc25fe, type: 2}
+  - {fileID: 11400000, guid: 070443fcd7e5a45219a661193b30e99f, type: 2}
+  - {fileID: 11400000, guid: e200d5e6a447b495aa53a181931e3780, type: 2}
   wrapPanel: {fileID: 2082587719}
   wrapIcons:
   - {fileID: -2937931656515248145, guid: 66959792f64744ff7a65ebee4eb3875a, type: 3}
@@ -14520,6 +14489,7 @@ MonoBehaviour:
   ratingForCorrect: 0.2
   ratingForMiss: 0.4
   mainMenuScene: MainMenu
+  cheatAction: {fileID: -7855014751126105342, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   allowCheatsInBuild: 1
 --- !u!1 &2019880748
 GameObject:
@@ -15561,4 +15531,3 @@ SceneRoots:
   - {fileID: 970620570}
   - {fileID: 2005342549}
   - {fileID: 116841278}
-  - {fileID: 1260002957}

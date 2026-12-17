@@ -2,28 +2,22 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Panel between days: buy upgrades, new flowers and move to a better location
+// shop panel: upgrades, new flowers and the map
+// rows: 0 bench, 1 showcase, 2 sunflower, 3 lily, 4 peony, 5 map
 public class UpgradeShop : MonoBehaviour
 {
-    // row order: 0 patience, 1 tips, 2 sunflower, 3 lily, 4 peony, 5 move
-    private const int RowCount = 6;
-
     [SerializeField] private GameObject panel;
     [SerializeField] private TMP_Text coinsText;
-    [SerializeField] private TMP_Text[] rowLabels = new TMP_Text[RowCount];
-    [SerializeField] private Button[] rowButtons = new Button[RowCount];
+    [SerializeField] private TMP_Text[] rowLabels;
+    [SerializeField] private Button[] rowButtons;
     [SerializeField] private ShopManager shop;
     [SerializeField] private MapScreen map;
 
-    private SaveData Data => SaveSystem.Data;
-
-    private void Start()
-    {
-        panel.SetActive(false);
-    }
+    private SaveData data;
 
     public void Open()
     {
+        data = SaveSystem.Data;
         panel.SetActive(true);
         Refresh();
     }
@@ -33,74 +27,79 @@ public class UpgradeShop : MonoBehaviour
         panel.SetActive(false);
     }
 
-    // Buy button of a row: OnClick -> UpgradeShop.Buy, value = row number
+    // row button, number = row
     public void Buy(int row)
     {
         if (row == 5)
         {
-            map.Open(); // locations are bought and visited on the map
+            map.Open();
             return;
         }
-        if (!GetOffer(row, out _, out int cost) || Data.coins < cost) return;
 
-        Data.coins -= cost;
-        switch (row)
-        {
-            case 0: Data.patienceLevel++; break;
-            case 1: Data.tipsLevel++; break;
-            case 2:
-            case 3:
-            case 4: Data.unlockedFlowers.Add(Upgrades.UnlockableFlowers[row - 2].ToString()); break;
-        }
+        int cost = GetCost(row);
+        if (cost < 0 || data.coins < cost) return;
+
+        data.coins -= cost;
+        if (row == 0) data.patienceLevel++;
+        if (row == 1) data.tipsLevel++;
+        if (row >= 2 && row <= 4) data.unlockedFlowers.Add(Upgrades.UnlockableFlowers[row - 2].ToString());
+
         SaveSystem.Save();
-        shop.ApplySave();   // new background / new flower buttons right away
+        shop.ApplySave();   // show new flower buttons right away
         Refresh();
     }
 
     private void Refresh()
     {
-        coinsText.text = $"Coins: {Data.coins}";
-        for (int row = 0; row < RowCount; row++)
+        coinsText.text = "Coins: " + data.coins;
+
+        for (int row = 0; row < rowLabels.Length; row++)
         {
-            bool available = GetOffer(row, out string title, out int cost);
+            int cost = GetCost(row);
             if (row == 5)
             {
-                rowLabels[row].text = title;
+                rowLabels[row].text = GetTitle(row);
                 rowButtons[row].interactable = true;
-                continue;
             }
-            rowLabels[row].text = available ? $"{title} - {cost}" : $"{title} - done";
-            rowButtons[row].interactable = available && Data.coins >= cost;
+            else if (cost < 0)
+            {
+                rowLabels[row].text = GetTitle(row) + " - done";
+                rowButtons[row].interactable = false;
+            }
+            else
+            {
+                rowLabels[row].text = GetTitle(row) + " - " + cost;
+                rowButtons[row].interactable = data.coins >= cost;
+            }
         }
     }
 
-    // What a row sells now. Returns false if it is already bought / maxed.
-    private bool GetOffer(int row, out string title, out int cost)
+    // price of a row, -1 if it is already bought
+    private int GetCost(int row)
     {
-        cost = 0;
-        switch (row)
+        if (row == 0)
         {
-            case 0:
-                title = $"Comfy bench {Data.patienceLevel}/{Upgrades.MaxPatienceLevel} (+patience)";
-                if (Data.patienceLevel >= Upgrades.MaxPatienceLevel) return false;
-                cost = Upgrades.PatienceCost(Data.patienceLevel);
-                return true;
-            case 1:
-                title = $"Pretty showcase {Data.tipsLevel}/{Upgrades.MaxTipsLevel} (+25% pay)";
-                if (Data.tipsLevel >= Upgrades.MaxTipsLevel) return false;
-                cost = Upgrades.TipsCost(Data.tipsLevel);
-                return true;
-            case 2:
-            case 3:
-            case 4:
-                FlowerType flower = Upgrades.UnlockableFlowers[row - 2];
-                title = $"New flower: {flower}";
-                if (Upgrades.IsUnlocked(flower)) return false;
-                cost = Upgrades.FlowerCosts[row - 2];
-                return true;
-            default:
-                title = "Locations: open the map";
-                return true;
+            if (data.patienceLevel >= Upgrades.MaxPatienceLevel) return -1;
+            return Upgrades.PatienceCost(data.patienceLevel);
         }
+        if (row == 1)
+        {
+            if (data.tipsLevel >= Upgrades.MaxTipsLevel) return -1;
+            return Upgrades.TipsCost(data.tipsLevel);
+        }
+        if (row >= 2 && row <= 4)
+        {
+            if (Upgrades.IsUnlocked(Upgrades.UnlockableFlowers[row - 2])) return -1;
+            return Upgrades.FlowerCosts[row - 2];
+        }
+        return 0;
+    }
+
+    private string GetTitle(int row)
+    {
+        if (row == 0) return "Comfy bench " + data.patienceLevel + "/" + Upgrades.MaxPatienceLevel + " (+patience)";
+        if (row == 1) return "Pretty showcase " + data.tipsLevel + "/" + Upgrades.MaxTipsLevel + " (+25% pay)";
+        if (row >= 2 && row <= 4) return "New flower: " + Upgrades.UnlockableFlowers[row - 2];
+        return "Locations: open the map";
     }
 }

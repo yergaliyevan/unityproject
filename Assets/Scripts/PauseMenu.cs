@@ -1,33 +1,45 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-// Esc (or the pause button) stops the game and shows the pause panel
+// pause: Esc (Pause action in InputSystem_Actions) or the pause button
 public class PauseMenu : MonoBehaviour
 {
     [SerializeField] private GameObject pausePanel;
     [SerializeField] private string mainMenuScene = "MainMenu";
+    [SerializeField] private InputActionReference pauseAction;   // Shop/Pause
 
-    private bool isPaused;
+    private bool isPaused = false;
 
-    private void Start()
+    private void OnEnable()
     {
-        pausePanel.SetActive(false);
+        if (pauseAction != null)
+        {
+            pauseAction.action.performed += OnPausePressed;
+            pauseAction.action.Enable();
+        }
     }
 
-    private void Update()
+    private void OnDisable()
     {
-        if (EscapePressed())
+        if (pauseAction != null)
         {
-            if (isPaused) Resume();
-            else Pause();
+            pauseAction.action.performed -= OnPausePressed;
+            pauseAction.action.Disable();
         }
+    }
+
+    private void OnPausePressed(InputAction.CallbackContext context)
+    {
+        if (isPaused) Resume();
+        else Pause();
     }
 
     public void Pause()
     {
         isPaused = true;
         pausePanel.SetActive(true);
-        Time.timeScale = 0f; // stops timers and Update logic that uses deltaTime
+        Time.timeScale = 0f;   // the game stops
     }
 
     public void Resume()
@@ -42,15 +54,5 @@ public class PauseMenu : MonoBehaviour
         Time.timeScale = 1f;
         SaveSystem.Save();
         SceneManager.LoadScene(mainMenuScene);
-    }
-
-    private static bool EscapePressed()
-    {
-#if ENABLE_INPUT_SYSTEM
-        var keyboard = UnityEngine.InputSystem.Keyboard.current;
-        return keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
-#else
-        return Input.GetKeyDown(KeyCode.Escape);
-#endif
     }
 }
